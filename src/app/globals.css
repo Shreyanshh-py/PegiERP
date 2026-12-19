@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design Tokens — synced with DESIGN.md */
+:root {
+  --background: #ffffff;
+  --foreground: #202124;
+  --card: #ffffff;
+  --card-foreground: #202124;
+  --muted: #f8f9fa;
+  --muted-foreground: #5f6368;
+  --border: #dadce0;
+  --ring: #202124;
+
+  --primary: #202124;
+  --primary-hover: #3c4043;
+  --primary-foreground: #ffffff;
+
+  --accent: #20beff;
+  --accent-amber: #f9ab00;
+  --accent-emerald: #188038;
+  --accent-foreground: #ffffff;
+}
+
+.dark {
+  --background: #0f1115;
+  --foreground: #f1f3f4;
+  --card: #161920;
+  --card-foreground: #f1f3f4;
+  --muted: #1d212a;
+  --muted-foreground: #9aa0a6;
+  --border: #2a2f3a;
+  --ring: #f1f3f4;
+
+  --primary: #f1f3f4;
+  --primary-hover: #e8eaed;
+  --primary-foreground: #0f1115;
+
+  --accent: #38bdf8;
+  --accent-amber: #fbbf24;
+  --accent-emerald: #34d399;
+  --accent-foreground: #0f1115;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-amber: var(--accent-amber);
+  --color-accent-emerald: var(--accent-emerald);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

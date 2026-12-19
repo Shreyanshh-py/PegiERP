@@ -1,0 +1,312 @@
+================================================================================
+PEGIERP — COMPLETE SYSTEM, FEATURE, UI & TECHNICAL ARCHITECTURE GUIDE
+================================================================================
+Updated: December 18, 2026 (Phases 0–6 Complete)
+Live Production URL: https://pegierp.vercel.app
+Repository Root: /Users/shreyanshsoni/PegiERP
+
+"Describe your business. Get your ERP."
+
+================================================================================
+1. WHAT PEGIERP IS & HOW WE BUILT IT
+================================================================================
+
+PEGIERP is an AI-powered, configuration-driven, multi-tenant Enterprise Resource
+Planning (ERP) SaaS platform tailored for SMEs, MSMEs, Indian retail showrooms,
+manufacturers, wholesalers, D2C brands, and service businesses.
+
+Core Engineering Philosophy:
+Instead of compiling separate applications per customer—or flattening all
+business entities into raw JSON blobs—PEGIERP combines:
+  1. Strong relational tables, double-entry accounting ledgers, minor-unit
+     integer money arithmetic (`src/lib/erp/money.ts`), and transactional RPCs.
+  2. One universal, strictly typed, configuration-driven ERP engine governed by
+     a Zod-validated `ErpConfig` blueprint (`public.erp_configs`) that controls
+     active modules, roles/permissions, custom fields, custom objects, workflows,
+     branding (`--tenant-primary`, `--tenant-accent`), and dashboard layouts.
+  3. Deeply integrated AI intelligence: both AI Onboarding/Customization (preview
+     before apply, config diffs, version rollback) and a persistent `⌘K` Universal
+     AI Business Assistant + Document Intelligence extractor bound strictly by
+     per-tool RBAC and Zod schemas.
+
+Every tenant workspace runs at `/w/<slug>` (and `<slug>.pegierp.com` subdomain
+rewriting via `src/proxy.ts`).
+
+================================================================================
+2. COMPLETE TECHNOLOGY STACK
+================================================================================
+
+Frontend & Framework:
+  - Next.js `16.5.2` (App Router, Turbopack, React Server Components,
+    `cacheComponents: true`, `partialPrefetching: true`)
+  - React `19.3.1` & React DOM `19.3.1`
+  - TypeScript `^5`
+  - Tailwind CSS `4.3.3` with `@tailwindcss/turbopack` (`4.3.3`)
+  - Typography via `next/font/google`: `DM Sans` (`--font-dm-sans`) and
+    `JetBrains Mono` (`--font-jetbrains-mono`)
+  - UI Primitives & Icons:
+      * `@radix-ui/react-slot` (`^1.5.3`)
+      * `@radix-ui/react-tabs` (`^1.2.4`)
+      * `class-variance-authority` (`^0.7.1`), `clsx` (`^2.1.1`), `tailwind-merge` (`^3.7.3`)
+      * `lucide-react` (`^1.93.0`)
+      * `next-themes` (`^0.4.6`)
+
+Backend, Database, Auth & Storage:
+  - Supabase PostgreSQL (`@supabase/supabase-js` `^2.120.1`, `@supabase/ssr`
+    `^0.12.7`, Supabase CLI `^3.6.0`), `15` additive SQL migrations in
+    `supabase/migrations/`
+  - Row Level Security (RLS) enforced across every tenant table using
+    non-recursive helpers (`private.is_tenant_owner`, `private.is_tenant_member`)
+  - Supabase Auth with PKCE flow, session refresh in `src/proxy.ts`, custom
+    HTML email templates (`supabase/templates/*.html`), and Brevo SMTP
+    (`smtp-relay.brevo.com:587`)
+  - Supabase Storage bucket (`tenant-logos`) for company logo uploads
+  - `server-only` (`^0.0.1`) guards ensuring AI SDKs, secrets, and SMTP transport
+    stay strictly server-side
+
+AI Intelligence Pipeline:
+  - Primary AI Provider: Groq SDK (`groq-sdk` `^1.6.0`)
+  - Secondary Fallback Provider: Google Gemini SDK (`@google/genai` `^3.10.0`)
+  - Tertiary Deterministic Fallback: `src/lib/ai/blueprint-rules.ts` and
+    `src/lib/ai/ai-tool-registry.ts` (`deterministicRoutePrompt`) +
+    `src/lib/ai/document-intelligence.ts` (`deterministicExtractDocument`)
+
+Financial Precision, Documents & Messaging:
+  - Integer minor-unit (paise/cents) money engine (`src/lib/erp/money.ts`) +
+    immutable double-entry general ledger (`src/lib/accounting/statements.ts`)
+  - `pdf-lib` (`^1.17.1`) for print-ready GST PDF invoices with Indian Lakh/Crore
+    amount-in-words
+  - `nodemailer` (`^10.6.7`) for SMTP PDF invoice emails + WhatsApp Cloud API /
+    `wa.me/91...` dispatch helper
+
+Testing, Quality & Hosting:
+  - Node TypeScript Test Runner (`node --experimental-strip-types --test`):
+    `10` test files, `20` suites, `53` passing tests (`0` skipped)
+  - ESLint `^10` with `eslint-config-next` (`16.5.2`), zero warnings/errors
+  - Production Deployment: Vercel (`https://pegierp.vercel.app`)
+
+================================================================================
+3. DESIGN SYSTEM, VISUAL IDENTITY & UI TOKENS
+================================================================================
+
+Theme Files: `src/app/globals.css` & `src/app/layout.tsx`
+Visual Direction: Clean architectural enterprise surface (`#ffffff` light /
+`#0f1115` dark, `#202124` primary slate ink, `#f8f9fa` surfaces, `1px` hairlines,
+`#f9ab00` amber highlights, `#188038` emerald states, crisp `tabular-nums` data).
+
+Tenant Runtime Branding:
+  - `ErpWorkspaceShell` injects `--tenant-primary` and `--tenant-accent` CSS
+    variables from each tenant's `ErpConfig`, styling the header hairline, logo
+    monogram fallback, active pills, and module context consistently.
+
+================================================================================
+4. COMPLETE UI WALKTHROUGH (PUBLIC PAGES, ONBOARDING & WORKSPACE CHROME)
+================================================================================
+
+A. Public & Self-Service Pages:
+  - `/` (`src/app/page.tsx`): Hero with `CraftedForRotator`, auth-aware
+    `HeroCta`, interactive `BlueprintAssembler` (real Indian & service sample
+    blueprints without raw JSON dumps), animated `ModulesSection` (scroll-triggered
+    charts via `IntersectionObserver`), `PipelineSection`, `ArchitectureSection`
+    (executive language with no internal infrastructure jargon), `PricingSection`
+    (14-day trial + 4 tiers), and `Footer`.
+  - `/docs` (`src/app/docs/page.tsx`, `src/components/docs/docs-explorer.tsx`):
+    Interactive searchable documentation with animated Search button & category pills.
+  - `/faq` (`src/app/faq/page.tsx`, `src/components/landing/faq-accordion.tsx`):
+    Category-filtered CSS-grid accordion FAQ.
+  - `/signup`, `/login`, `/forgot-password`, `/reset-password`, `/auth/callback`,
+    `/auth/confirm`, `/profile`: Full Supabase Auth flows with editable email
+    correction before verification and open-redirect hardening (`getSafeRedirectPath`).
+  - `/dashboard`: Authenticated multi-tenant workspace hub (`WorkspaceList`,
+    `DashboardAiAssistant`) with workspace cards, `<slug>.pegierp.com`, quick
+    AI creation, and two-step confirmed workspace deletion.
+  - `/onboarding` (`OnboardingWizard` + `ErpPreviewPanel`): 3-step guided setup
+    (Details + Logo Upload + CSV/Excel import -> AI Clarifications -> Interactive
+    Preview & Module Toggles -> Atomic Provisioning).
+
+B. Workspace Shell Chrome (`src/components/erp/erp-workspace-shell.tsx`):
+  - Dynamic 2px brand bar, logo/monogram, clickable **N alert(s)** badge, trial
+    countdown badge, role badge, **Ask AI (`⌘K`)** drawer trigger (desktop &
+    mobile), Owner **Customizer** shortcut, **Guide** replay button, **Workspaces**
+    switcher, and Owner **Delete ERP** dialog.
+  - Owner App Launcher (`+ Manage Apps`) in sidebar to enable/disable ERP modules
+    live on an existing workspace (`toggle_module`).
+  - Owner **Settings** section exposing **AI Customizer** and **SaaS & Billing**.
+  - First-visit `WorkspaceWalkthrough` (`src/components/erp/workspace-walkthrough.tsx`)
+    with Next/Back/Skip + persistent `localStorage` completion so completed tours
+    never re-trigger unexpectedly.
+
+================================================================================
+5. EVERY ERP MODULE & PHASE CAPABILITY IN DETAIL
+================================================================================
+
+1. Dashboard Overview (`src/modules/dashboard/dashboard-view.tsx`, `/api/w/[slug]/overview`)
+   - SQL-aggregated KPI summary (`get_workspace_kpi_summary` RPC), low-stock
+     watchlist, recent orders, stock ledger feed, and interactive workflow
+     alerts (`PATCH` single/all mark read + jump straight to target module).
+
+2. Accounting & Double-Entry General Ledger (`src/modules/accounting/accounting-view.tsx`, `/api/w/[slug]/accounting`)
+   - Full Chart of Accounts (`chart_of_accounts`), fiscal periods (`fiscal_periods`),
+     immutable double-entry `journal_entries` & `journal_lines` (`SUM(debit) = SUM(credit)`
+     enforced at service & DB trigger/RPC level), customer & supplier payment
+     allocations (`payments`), bank account reconciliation (`bank_accounts`,
+     `bank_transactions`), GST tax ledgers (CGST/SGST/IGST & HSN/SAC tracking),
+     and live **Trial Balance**, **Profit & Loss**, **Balance Sheet**, and
+     **Receivables/Payables Aging** statements (`src/lib/accounting/statements.ts`).
+   - Automatic journal posting when Sales Orders are invoiced/paid and Purchase
+     Orders are received/paid.
+
+3. Advanced Inventory, Warehouses, Batches & Cycle Audits (`src/modules/inventory/inventory-view.tsx`, `/api/w/[slug]/inventory`)
+   - SKU catalog with custom fields, multi-warehouse stock matrix
+     (`warehouse_stock`), deadlock-ordered atomic stock transfers
+     (`transfer_warehouse_stock_atomic` RPC), batch/lot & expiry tracking
+     (`product_batches`), physical cycle counting & stock audits (`stock_audits`),
+     and immutable `stock_movements` ledger.
+
+4. Sales, CRM Pipeline, Quotations, Challans & GST Invoicing (`src/modules/sales/sales-view.tsx`, `/api/w/[slug]/sales`)
+   - **CRM & Pre-Sales:** Leads pipeline (`crm_leads`), follow-up stage tracking,
+     and quotations/estimates (`quotations`) with 1-click conversion into sales
+     orders.
+   - **Sales Orders & Dispatch:** Atomic inventory-checked sales order creation,
+     delivery challans (`delivery_challans`), and controlled sales returns
+     (`sales_returns`) restoring stock safely.
+   - **Classic GST PDF Invoice & Dispatch:** Print-ready `pdf-lib` PDF tax
+     invoices (`/api/w/[slug]/sales/[id]/invoice`) with Indian Lakh/Crore words,
+     HSN/SAC, CGST/SGST/IGST breakdown, automatic Brevo SMTP PDF email attachment,
+     and `wa.me/91...` / WhatsApp Cloud API links.
+
+5. Procurement, Suppliers, Partial GRNs & Approval Queue (`src/modules/purchases/purchases-view.tsx`, `/api/w/[slug]/purchases`)
+   - Supplier directory (`suppliers`), Purchase Orders (`purchase_orders`),
+     high-value purchase approval thresholds (`>= Rs. 50,000` / configurable via
+     `approval_requests` queue), and partial Goods Receipt Notes (`goods_receipts`).
+
+6. Customers CRM (`src/modules/customers/customers-view.tsx`, `/api/w/[slug]/customers`)
+   - Customer directory with category segmentation, buyer GSTIN/custom fields,
+     and workflow triggers (`customer.created`).
+
+7. HR, Attendance, Payroll, Leaves & Expense Claims (`src/modules/employees/employees-view.tsx`, `/api/w/[slug]/employees`)
+   - Employee directory with subscription seat quota checks, daily attendance
+     tracking, leave requests & manager/owner approvals (`leave_requests`),
+     employee expense reimbursement claims (`expense_claims`), and configurable
+     payroll runs (`payroll_runs`, `payroll_items`) with minor-unit deduction math.
+
+8. Manufacturing & Production (`src/modules/production/production-view.tsx`, `/api/w/[slug]/production`)
+   - Multi-component Bill of Materials (`boms`, `bom_lines`), scheduled Production
+     Work Orders (`work_orders`) with scrap & batch material calculation, raw
+     material consumption, and Quality Control inspections (`quality_checks`).
+
+9. Projects & Timesheets (`src/modules/projects/projects-view.tsx`, `/api/w/[slug]/projects`)
+   - Client/internal Projects (`projects`), milestone/kanban tasks (`project_tasks`),
+     and billable/non-billable hour timesheets (`project_timesheets`).
+
+10. Retail Point of Sale (POS) (`src/modules/pos/pos-view.tsx`, `/api/w/[slug]/pos`)
+    - Multi-method register sessions (`pos_sessions`: opening/closing cash float),
+      live SKU cart with discount caps, GST calculation, stock deduction, and
+      sales receipts (`pos_transactions`).
+
+11. Documents & Approval Hub (`src/modules/documents/documents-view.tsx`, `/api/w/[slug]/documents`)
+    - Versioned workspace document register (`documents`), internal notes, and
+      centralized pending multi-module approval queue (`approval_requests`).
+
+12. Reports & Formula-Safe CSV Exports (`src/modules/reports/reports-view.tsx`, `/api/w/[slug]/reports`)
+    - Revenue, spend, inventory valuation, low-stock lists, and CSV formula-injection
+      sanitized downloads (`toCsvString`).
+
+13. Custom Objects (`src/modules/custom/custom-entity-view.tsx`, `/api/w/[slug]/custom-entities`)
+    - Dynamic schema-validated custom entity registers backed by
+      `public.custom_entity_records`.
+
+14. Universal AI Assistant (`⌘K`) & Document Intelligence (`src/components/erp/universal-ai-drawer.tsx`, `/api/w/[slug]/assistant`)
+    - Always-accessible drawer aware of current company, module, currency, and role.
+    - Enforces `AI_TOOL_REGISTRY` (`src/lib/ai/ai-tool-registry.ts`):
+        * `read_only` tools (revenue, P&L/GST report, low stock alerts, overdue
+          receivables, supplier comparison, attendance summary, business report)
+          execute immediately when the caller's role permits and log to
+          `ai_action_logs`.
+        * `reversible_draft` / `approval_required` / `sensitive_confirm` mutating
+          tools (warehouse creation, PO draft, sales quotation draft, owner-only
+          workflow rule draft) queue `pending_approval` and execute ONLY after
+          explicit human click (**Approve & Execute**).
+    - **Document Intelligence (`src/lib/ai/document-intelligence.ts`):**
+      Sanitizes untrusted vendor bills, quotes, receipts, and CSV catalogs against
+      prompt injection (`sanitizeUntrustedDocumentText`), extracts GSTINs,
+      document numbers, line items, and totals into `ai_document_extractions`
+      (`draft_review`) for human review before importing.
+
+15. Live AI Config Customizer (`src/components/erp/ai-customizer-panel.tsx`, `/api/w/[slug]/customize`)
+    - Owner-only natural-language customization with diff preview (`computeErpConfigDiff`),
+      atomic `promote_erp_config_version` RPC, and 1-click version rollback.
+
+16. SaaS Administration Console (`src/modules/saas/saas-admin-view.tsx`, `/api/w/[slug]/saas`, `/api/w/[slug]/backup`)
+    - Owner-only **SaaS & Billing** workspace panel with:
+        * Live quota metering (`employees`, `monthlyAiOps`, `warehouses`, `customEntities`).
+        * Monthly/Annual plan upgrade invoice issuance (`subscription_invoices`,
+          `tenant_subscriptions`) plus transparent payment gateway status (`none` vs
+          configured Razorpay/Stripe) and test sandbox activation when no live gateway
+          keys are configured.
+        * Scoped REST API Keys (`pgk_live_...`, stored strictly as SHA-256 hashes,
+          serving `/api/v1/workspace?resource=...`).
+        * SSRF-protected outbound HTTPS Webhooks (`whsec_...` HMAC-SHA256
+          signatures, test ping & delivery logs) and durable Background Job Queue
+          (`usage_snapshot`, `scheduled_report`, `retention_cleanup`).
+        * Observability telemetry feed and 1-click full workspace JSON Backup download.
+
+================================================================================
+6. DATABASE SCHEMA & MIGRATIONS (`supabase/migrations/`)
+================================================================================
+
+15 Additive Migrations Applied & Verified via `npx supabase db advisors --remote`:
+  1.  `20261216000001_phase2_multitenant_core.sql`
+  2.  `20261216154156_fix_set_updated_at_search_path.sql`
+  3.  `20261216175945_fix_rls_recursion_tenants.sql`
+  4.  `20261216190527_phase4_5_erp_core_modules.sql`
+  5.  `20261217000001_tenants_delete_policy.sql`
+  6.  `20261217120001_phase7_hardening_indexes.sql`
+  7.  `20261217120501_drop_duplicate_audit_index.sql`
+  8.  `20261218070957_phase1_security_integrity_hardening.sql` (distributed rate limit RPC, atomic provision/config promotion RPCs, RBAC hardening)
+  9.  `20261218073240_phase2_double_entry_accounting.sql` (COA, fiscal periods, immutable journals, payments, bank recon, GST ledgers)
+  10. `20261218074536_split_accounting_write_rls_policies.sql`
+  11. `20261218084700_phase3_advanced_operations.sql` (warehouse stock matrix, atomic transfer RPC, batches, audits, CRM leads, quotes, challans, returns, GRNs, approvals, KPI RPC)
+  12. `20261218091701_phase4_modular_applications.sql` (BOMs, work orders, QC, payroll, leaves, claims, projects, tasks, timesheets, POS sessions/tx, documents)
+  13. `20261218095358_phase5_ai_assistant_and_docs.sql` (`ai_action_logs`, `ai_document_extractions`)
+  14. `20261218100334_phase6_saas_ecosystem.sql` (`tenant_subscriptions`, `subscription_invoices`, `tenant_api_keys`, `tenant_webhooks`, `webhook_deliveries`, `background_jobs`, `tenant_telemetry_events`, `read_workspace_v1_snapshot`)
+  15. `20261218101012_tighten_v1_api_rpc_privileges.sql` (restricts `read_workspace_v1_snapshot` to `service_role`)
+
+================================================================================
+7. API ROUTES CATALOG (`src/app/api/**`)
+================================================================================
+
+Platform, External REST & Worker Endpoints:
+  - `GET /api/health/supabase` — database & capability health check
+  - `POST /api/erp/analyze` — onboarding prompt completeness analyzer
+  - `POST /api/erp/generate` — Groq -> Gemini -> deterministic blueprint generator
+  - `POST /api/erp/provision` — atomic tenant & initial ledger provisioning
+  - `DELETE /api/erp/tenants/[slug]` — owner-only workspace deletion
+  - `POST /api/onboarding/upload-logo` — authenticated Supabase Storage logo upload
+  - `GET /api/v1/workspace` — external Bearer API key endpoint (`summary`, `inventory`, `sales`, `customers`)
+  - `GET / POST /api/cron/jobs` — `CRON_SECRET`-authenticated background job worker
+
+Per-Tenant Workspace APIs (`src/app/api/w/[slug]/**`):
+  - `overview`, `inventory`, `customers`, `employees`, `sales`, `sales/[id]/invoice`,
+    `purchases`, `reports`, `custom-entities`, `customize`, `accounting`,
+    `production`, `projects`, `pos`, `documents`, `assistant`, `saas`, `backup`
+
+================================================================================
+8. AUTOMATED TEST VERIFICATION (`src/lib/__tests__/*.test.ts`)
+================================================================================
+
+10 Test Files (`20` Suites, `53` Tests Passing via `npm test`, `0` Skipped):
+  - `phase1-hardening.test.ts`: minor-unit arithmetic, GST CGST/SGST/IGST splits, custom entity RBAC, proxy IP extraction, trial expiration.
+  - `phase2-3.test.ts`: `validateErpConfig`, CSV parser, slug normalizer, safe open-redirect guard, deterministic synthesizer.
+  - `phase2-accounting.test.ts`: double-entry balance enforcement, Trial Balance, P&L, Balance Sheet, aging buckets.
+  - `phase3-operations.test.ts`: quotation totals, INR 50,000 purchase approval rule, partial GRNs, returns validation.
+  - `phase4-5.test.ts`: RBAC permission inheritance, custom field validation, CSV injection sanitizer, classic INR Lakh/Crore PDF binary verification.
+  - `phase4-apps.test.ts`: modular app registration, BOM scrap scaling, payroll minor-unit deductions, POS cart math.
+  - `phase5-ai.test.ts`: AI tool RBAC/trial enforcement, Zod tool arg validation, prompt routing, prompt-injection sanitization & GSTIN extraction.
+  - `phase6.test.ts`: AI customization config diff & patch engine.
+  - `phase6-saas.test.ts`: SHA-256 API keys, SSRF webhook target validation, HMAC-SHA256 signatures, annual pricing & quota metering.
+  - `phase7-security.test.ts`: subdomain isolation, cross-tenant RBAC, sliding-window rate limits, structured log secret redaction, plan quotas.
+
+================================================================================
+END OF PEGIERP COMPLETE SYSTEM GUIDE
+================================================================================

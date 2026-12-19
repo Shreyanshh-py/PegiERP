@@ -1,0 +1,13 @@
+import { AuthShell } from "@/components/auth/auth-shell";
+import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+
+export default function ResetPasswordPage() {
+  return (
+    <AuthShell
+      title="Choose a new password"
+      subtitle="Set a strong password for your PEGIERP account."
+    >
+      <ResetPasswordForm />
+    </AuthShell>
+  );
+}
