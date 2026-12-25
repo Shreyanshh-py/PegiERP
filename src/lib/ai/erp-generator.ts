@@ -207,6 +207,13 @@ function normalizeAndValidateCandidate(
         }))
         .filter((wf) => {
           const [prefix] = wf.trigger.split(".");
+          if (prefix === "restaurant") {
+            return (
+              enabledSet.has("restaurant_orders") ||
+              enabledSet.has("restaurant_billing") ||
+              enabledSet.has("restaurant_dashboard")
+            );
+          }
           const modKey = prefix === "customer" ? "customers" : prefix;
           return enabledSet.has(modKey);
         })

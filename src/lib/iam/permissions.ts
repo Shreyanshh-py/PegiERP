@@ -13,6 +13,14 @@ export type PermissionCategory =
   | "documents"
   | "reports"
   | "bookings"
+  | "restaurant_dashboard"
+  | "restaurant_tables"
+  | "restaurant_menu"
+  | "restaurant_qr"
+  | "restaurant_orders"
+  | "restaurant_kitchen"
+  | "restaurant_billing"
+  | "restaurant_reports"
   | "settings";
 
 export interface PermissionDefinition {
@@ -105,6 +113,27 @@ export const PERMISSION_REGISTRY: PermissionDefinition[] = [
   // Bookings
   { key: "bookings.records.read", module: "bookings", resource: "records", action: "read", label: "View Bookings", description: "View scheduled service appointments." },
   { key: "bookings.records.manage", module: "bookings", resource: "records", action: "manage", label: "Manage Bookings", description: "Create and update service bookings." },
+
+  // Restaurant & Café ERP
+  { key: "restaurant_dashboard.overview.read", module: "restaurant_dashboard", resource: "overview", action: "read", label: "View Restaurant Dashboard", description: "View restaurant sales, occupancy, and live order KPIs." },
+  { key: "restaurant_tables.tables.read", module: "restaurant_tables", resource: "tables", action: "read", label: "View Tables", description: "View floor sections, table availability, and occupancy." },
+  { key: "restaurant_tables.tables.manage", module: "restaurant_tables", resource: "tables", action: "manage", label: "Manage Tables & QR", description: "Create, edit, delete tables and regenerate/deactivate QR tokens." },
+  { key: "restaurant_menu.items.read", module: "restaurant_menu", resource: "items", action: "read", label: "View Menu", description: "Browse food categories, items, prices, and add-ons." },
+  { key: "restaurant_menu.items.manage", module: "restaurant_menu", resource: "items", action: "manage", label: "Manage Menu", description: "Create/edit menu categories, items, pricing, images, and availability." },
+  { key: "restaurant_qr.settings.read", module: "restaurant_qr", resource: "settings", action: "read", label: "View QR Ordering Settings", description: "View customer ordering link settings and payment configuration." },
+  { key: "restaurant_qr.settings.manage", module: "restaurant_qr", resource: "settings", action: "manage", label: "Manage QR Ordering", description: "Toggle QR ordering, Pay at Counter, UPI settings, and order prefix.", sensitive: true },
+  { key: "restaurant_orders.orders.read", module: "restaurant_orders", resource: "orders", action: "read", label: "View Restaurant Orders", description: "Read incoming QR and counter orders." },
+  { key: "restaurant_orders.orders.create", module: "restaurant_orders", resource: "orders", action: "create", label: "Create Table Orders", description: "Place dine-in or counter orders for customers." },
+  { key: "restaurant_orders.orders.update", module: "restaurant_orders", resource: "orders", action: "update", label: "Update Order Status", description: "Confirm, progress, or mark orders served." },
+  { key: "restaurant_orders.orders.cancel", module: "restaurant_orders", resource: "orders", action: "cancel", label: "Cancel Orders", description: "Cancel incoming or active restaurant orders.", sensitive: true },
+  { key: "restaurant_kitchen.kds.read", module: "restaurant_kitchen", resource: "kds", action: "read", label: "View Kitchen Display", description: "View live kitchen ticket queue." },
+  { key: "restaurant_kitchen.kds.update", module: "restaurant_kitchen", resource: "kds", action: "update", label: "Update Kitchen Status", description: "Move tickets across New, Preparing, Ready, and Served stages." },
+  { key: "restaurant_billing.bills.read", module: "restaurant_billing", resource: "bills", action: "read", label: "View Restaurant Bills", description: "View paid and unpaid restaurant bills and GST invoices." },
+  { key: "restaurant_billing.bills.create", module: "restaurant_billing", resource: "bills", action: "create", label: "Generate GST Bills", description: "Issue GST invoices and post restaurant orders to accounting." },
+  { key: "restaurant_billing.payments.collect", module: "restaurant_billing", resource: "payments", action: "approve", label: "Collect Counter Payments", description: "Mark pending Pay at Counter orders as paid.", approval: true },
+  { key: "restaurant_billing.payments.refund", module: "restaurant_billing", resource: "payments", action: "approve", label: "Process Refunds", description: "Issue payment refunds on cancelled/disputed orders.", sensitive: true, approval: true },
+  { key: "restaurant_reports.analytics.read", module: "restaurant_reports", resource: "analytics", action: "read", label: "View Restaurant Reports", description: "Access best-sellers, category sales, and payment analytics." },
+  { key: "restaurant_reports.analytics.export", module: "restaurant_reports", resource: "analytics", action: "export", label: "Export Restaurant Reports", description: "Download restaurant sales CSV exports." },
 
   // Settings & IAM
   { key: "settings.users.read", module: "settings", resource: "users", action: "read", label: "View Users & Access", description: "Inspect workspace members and invitations." },
@@ -355,6 +384,83 @@ export const DEFAULT_IAM_ROLES: DefaultRoleSpec[] = [
       "reports.analytics.read",
     ],
   },
+  {
+    key: "restaurant_manager",
+    name: "Restaurant Manager",
+    description: "Full café & restaurant operations: tables, QR, menu, orders, KDS, billing, reports, and staff view.",
+    isSystem: true,
+    isProtected: false,
+    permissions: [
+      "dashboard.overview.read",
+      "restaurant_dashboard.overview.read",
+      "restaurant_tables.tables.read",
+      "restaurant_tables.tables.manage",
+      "restaurant_menu.items.read",
+      "restaurant_menu.items.manage",
+      "restaurant_qr.settings.read",
+      "restaurant_qr.settings.manage",
+      "restaurant_orders.orders.read",
+      "restaurant_orders.orders.create",
+      "restaurant_orders.orders.update",
+      "restaurant_orders.orders.cancel",
+      "restaurant_kitchen.kds.read",
+      "restaurant_kitchen.kds.update",
+      "restaurant_billing.bills.read",
+      "restaurant_billing.bills.create",
+      "restaurant_billing.payments.collect",
+      "restaurant_billing.payments.refund",
+      "restaurant_reports.analytics.read",
+      "restaurant_reports.analytics.export",
+      "employees.records.read",
+      "reports.analytics.read",
+    ],
+  },
+  {
+    key: "cashier",
+    name: "Cashier",
+    description: "Orders, counter billing, GST invoice generation, and payment collection.",
+    isSystem: true,
+    isProtected: false,
+    permissions: [
+      "dashboard.overview.read",
+      "restaurant_dashboard.overview.read",
+      "restaurant_tables.tables.read",
+      "restaurant_menu.items.read",
+      "restaurant_orders.orders.read",
+      "restaurant_orders.orders.create",
+      "restaurant_orders.orders.update",
+      "restaurant_billing.bills.read",
+      "restaurant_billing.bills.create",
+      "restaurant_billing.payments.collect",
+    ],
+  },
+  {
+    key: "waiter",
+    name: "Waiter",
+    description: "View floor tables, browse menu, place and serve customer table orders.",
+    isSystem: true,
+    isProtected: false,
+    permissions: [
+      "dashboard.overview.read",
+      "restaurant_tables.tables.read",
+      "restaurant_menu.items.read",
+      "restaurant_orders.orders.read",
+      "restaurant_orders.orders.create",
+      "restaurant_orders.orders.update",
+    ],
+  },
+  {
+    key: "kitchen_staff",
+    name: "Kitchen Staff",
+    description: "Kitchen Display System ticket viewing and preparation stage updates.",
+    isSystem: true,
+    isProtected: false,
+    permissions: [
+      "dashboard.overview.read",
+      "restaurant_kitchen.kds.read",
+      "restaurant_kitchen.kds.update",
+    ],
+  },
 ];
 
 /**
@@ -409,7 +515,12 @@ export function hasLegacyModuleAccessViaGranular(
   }
   if (action === "approve") {
     return matching.some(
-      (p) => p.endsWith(".approve") || p.endsWith(".post") || p.endsWith(".process")
+      (p) =>
+        p.endsWith(".approve") ||
+        p.endsWith(".post") ||
+        p.endsWith(".process") ||
+        p === "restaurant_billing.payments.collect" ||
+        p === "restaurant_billing.payments.refund"
     );
   }
 
@@ -432,6 +543,15 @@ export function hasLegacyModuleAccessViaGranular(
         p === "inventory.products.delete" ||
         p === "inventory.stock.adjust" ||
         p === "inventory.products.*"
+    );
+  }
+
+  if (moduleId === "restaurant_billing") {
+    return matching.some(
+      (p) =>
+        p === "restaurant_billing.bills.create" ||
+        p === "restaurant_billing.payments.collect" ||
+        p === "restaurant_billing.payments.refund"
     );
   }
 

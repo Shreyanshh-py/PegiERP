@@ -18,6 +18,7 @@ export async function proxy(request: NextRequest) {
   const isSubdomainAppRoute =
     Boolean(subdomain) &&
     !pathname.startsWith("/w/") &&
+    !pathname.startsWith("/order/") &&
     !pathname.startsWith("/api/") &&
     !pathname.startsWith("/login") &&
     !pathname.startsWith("/signup") &&

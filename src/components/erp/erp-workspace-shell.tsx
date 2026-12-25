@@ -7,6 +7,7 @@ import { LayoutGrid, Menu, Sparkles, X } from "lucide-react";
 import {
   CORE_MODULE_IDS,
   MODULE_METADATA,
+  RESTAURANT_MODULE_IDS,
   type CoreModuleId,
   type ErpConfig,
 } from "@/lib/validation/erp-config";
@@ -34,6 +35,15 @@ import { ProductionView } from "@/modules/production/production-view";
 import { ProjectsView } from "@/modules/projects/projects-view";
 import { PosView } from "@/modules/pos/pos-view";
 import { DocumentsView } from "@/modules/documents/documents-view";
+import { RestaurantDashboardView } from "@/modules/restaurant/restaurant-dashboard-view";
+import { RestaurantTablesView } from "@/modules/restaurant/restaurant-tables-view";
+import { RestaurantMenuView } from "@/modules/restaurant/restaurant-menu-view";
+import { RestaurantQrView } from "@/modules/restaurant/restaurant-qr-view";
+import { RestaurantOrdersView } from "@/modules/restaurant/restaurant-orders-view";
+import { RestaurantPosView } from "@/modules/restaurant/restaurant-pos-view";
+import { RestaurantKdsView } from "@/modules/restaurant/restaurant-kds-view";
+import { RestaurantBillingView } from "@/modules/restaurant/restaurant-billing-view";
+import { RestaurantReportsView } from "@/modules/restaurant/restaurant-reports-view";
 import { CustomEntityView } from "@/modules/custom/custom-entity-view";
 import { cn } from "@/lib/utils";
 
@@ -92,7 +102,11 @@ export function ErpWorkspaceShell({
     return getVisibleModules(config, roleKey);
   }, [config, hasIamRoleRow, iamPermissions, isOwner, roleKey]);
 
-  const defaultTab = visibleModules[0] ?? "dashboard";
+  const defaultTab =
+    config.business.category === "restaurant" &&
+    visibleModules.includes("restaurant_dashboard")
+      ? "restaurant_dashboard"
+      : visibleModules[0] ?? "dashboard";
   const [activeTab, setActiveTab] = useState<string>(defaultTab);
   const [unreadCount, setUnreadCount] = useState<number | null>(null);
   const [tourReplayTick, setTourReplayTick] = useState(0);
@@ -360,6 +374,19 @@ export function ErpWorkspaceShell({
           />
         );
       case "pos":
+        if (config.business.category === "restaurant") {
+          return (
+            <RestaurantPosView
+              slug={slug}
+              mode="counter"
+              currency={config.business.currency}
+              canCreate={canExact("restaurant_orders.orders.create", "restaurant_orders", "write")}
+              canCollect={canExact("restaurant_billing.payments.collect", "restaurant_billing", "approve")}
+              canCreateInvoice={canExact("restaurant_billing.bills.create", "restaurant_billing", "write")}
+              canMarkServed={canExact("restaurant_orders.orders.update", "restaurant_orders", "write")}
+            />
+          );
+        }
         return (
           <PosView
             slug={slug}
@@ -373,6 +400,79 @@ export function ErpWorkspaceShell({
             slug={slug}
             config={config}
             canWrite={canDo("documents", "write")}
+          />
+        );
+      case "restaurant_dashboard":
+        return (
+          <RestaurantDashboardView
+            slug={slug}
+            currency={config.business.currency}
+            onNavigateModule={(moduleId) => {
+              if (visibleModules.includes(moduleId as CoreModuleId)) {
+                setActiveTab(moduleId);
+              }
+            }}
+          />
+        );
+      case "restaurant_tables":
+        return (
+          <RestaurantTablesView
+            slug={slug}
+            currency={config.business.currency}
+            canWrite={canExact("restaurant_tables.tables.manage", "restaurant_tables", "write")}
+          />
+        );
+      case "restaurant_menu":
+        return (
+          <RestaurantMenuView
+            slug={slug}
+            currency={config.business.currency}
+            canWrite={canExact("restaurant_menu.items.manage", "restaurant_menu", "write")}
+          />
+        );
+      case "restaurant_qr":
+        return (
+          <RestaurantQrView
+            slug={slug}
+            canWrite={canExact("restaurant_qr.settings.manage", "restaurant_qr", "write")}
+          />
+        );
+      case "restaurant_orders":
+        return (
+          <RestaurantOrdersView
+            slug={slug}
+            currency={config.business.currency}
+            canCreate={canExact("restaurant_orders.orders.create", "restaurant_orders", "write")}
+            canUpdate={canExact("restaurant_orders.orders.update", "restaurant_orders", "write")}
+            canCancel={canExact("restaurant_orders.orders.cancel", "restaurant_orders", "write")}
+            canCollectPayment={canExact("restaurant_billing.payments.collect", "restaurant_billing", "approve")}
+            canCreateInvoice={canExact("restaurant_billing.bills.create", "restaurant_billing", "write")}
+          />
+        );
+      case "restaurant_kitchen":
+        return (
+          <RestaurantKdsView
+            slug={slug}
+            canUpdate={canExact("restaurant_kitchen.kds.update", "restaurant_kitchen", "write")}
+          />
+        );
+      case "restaurant_billing":
+        return (
+          <RestaurantBillingView
+            slug={slug}
+            currency={config.business.currency}
+            canCreateInvoice={canExact("restaurant_billing.bills.create", "restaurant_billing", "write")}
+            canCollect={canExact("restaurant_billing.payments.collect", "restaurant_billing", "approve")}
+            canRefund={canExact("restaurant_billing.payments.refund", "restaurant_billing", "approve")}
+            canCancel={canExact("restaurant_orders.orders.cancel", "restaurant_orders", "write")}
+          />
+        );
+      case "restaurant_reports":
+        return (
+          <RestaurantReportsView
+            slug={slug}
+            currency={config.business.currency}
+            canExport={canExact("restaurant_reports.analytics.export", "restaurant_reports", "export")}
           />
         );
       default: {
@@ -655,29 +755,99 @@ export function ErpWorkspaceShell({
             aria-label="ERP workspace modules"
             className="flex gap-1.5 overflow-x-auto p-3 lg:flex-col lg:gap-1 lg:p-4"
           >
-            <p className="hidden px-2.5 pb-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground lg:block">
-              Modules
-            </p>
-            {visibleModules.map((modId) => {
-              const meta = MODULE_METADATA[modId];
-              const isActive = resolvedTab === modId;
-              return (
-                <button
-                  key={modId}
-                  type="button"
-                  data-tour={`module-${modId}`}
-                  onClick={() => setActiveTab(modId)}
-                  className={cn(
-                    "flex shrink-0 items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors whitespace-nowrap",
-                    isActive
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
-                >
-                  <span>{meta?.label ?? modId}</span>
-                </button>
+            {(() => {
+              const restaurantVisible = visibleModules.filter((m) =>
+                (RESTAURANT_MODULE_IDS as readonly string[]).includes(m)
               );
-            })}
+              const coreVisible = visibleModules.filter(
+                (m) => !(RESTAURANT_MODULE_IDS as readonly string[]).includes(m)
+              );
+
+              if (restaurantVisible.length > 0) {
+                return (
+                  <>
+                    <p className="hidden px-2.5 pb-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground lg:block">
+                      Café &amp; Restaurant
+                    </p>
+                    {restaurantVisible.map((modId) => {
+                      const meta = MODULE_METADATA[modId];
+                      const isActive = resolvedTab === modId;
+                      return (
+                        <button
+                          key={modId}
+                          type="button"
+                          data-tour={`module-${modId}`}
+                          onClick={() => setActiveTab(modId)}
+                          className={cn(
+                            "flex shrink-0 items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors whitespace-nowrap",
+                            isActive
+                              ? "bg-foreground text-background"
+                              : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                          )}
+                        >
+                          <span>{meta?.label ?? modId}</span>
+                        </button>
+                      );
+                    })}
+                    {coreVisible.length > 0 && (
+                      <>
+                        <p className="hidden px-2.5 pt-4 pb-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground lg:block">
+                          Back Office
+                        </p>
+                        {coreVisible.map((modId) => {
+                          const meta = MODULE_METADATA[modId];
+                          const isActive = resolvedTab === modId;
+                          return (
+                            <button
+                              key={modId}
+                              type="button"
+                              data-tour={`module-${modId}`}
+                              onClick={() => setActiveTab(modId)}
+                              className={cn(
+                                "flex shrink-0 items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors whitespace-nowrap",
+                                isActive
+                                  ? "bg-foreground text-background"
+                                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                              )}
+                            >
+                              <span>{meta?.label ?? modId}</span>
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+                  </>
+                );
+              }
+
+              return (
+                <>
+                  <p className="hidden px-2.5 pb-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground lg:block">
+                    Modules
+                  </p>
+                  {visibleModules.map((modId) => {
+                    const meta = MODULE_METADATA[modId];
+                    const isActive = resolvedTab === modId;
+                    return (
+                      <button
+                        key={modId}
+                        type="button"
+                        data-tour={`module-${modId}`}
+                        onClick={() => setActiveTab(modId)}
+                        className={cn(
+                          "flex shrink-0 items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors whitespace-nowrap",
+                          isActive
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                        )}
+                      >
+                        <span>{meta?.label ?? modId}</span>
+                      </button>
+                    );
+                  })}
+                </>
+              );
+            })()}
 
             {roleKey === "owner" && !visibleModules.includes("accounting") && (
               <button
@@ -703,7 +873,41 @@ export function ErpWorkspaceShell({
                 </button>
                 {appsDrawerOpen && (
                   <div className="mt-2 space-y-1 rounded-xl border border-border bg-muted/30 p-2">
-                    {CORE_MODULE_IDS.filter((m) => m !== "dashboard").map((m) => {
+                    <p className="px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+                      Core ERP
+                    </p>
+                    {CORE_MODULE_IDS.filter(
+                      (m) =>
+                        m !== "dashboard" &&
+                        !(RESTAURANT_MODULE_IDS as readonly string[]).includes(m)
+                    ).map((m) => {
+                      const enabled = config.modules.includes(m);
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          disabled={togglingModule === m}
+                          onClick={() => void handleToggleModule(m, !enabled)}
+                          className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] hover:bg-card"
+                        >
+                          <span>{MODULE_METADATA[m]?.label ?? m}</span>
+                          <span
+                            className={cn(
+                              "font-mono text-[10px]",
+                              enabled
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-muted-foreground"
+                            )}
+                          >
+                            {togglingModule === m ? "..." : enabled ? "ON" : "ADD"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <p className="px-2 pt-2 pb-0.5 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+                      Restaurant &amp; Café
+                    </p>
+                    {RESTAURANT_MODULE_IDS.map((m) => {
                       const enabled = config.modules.includes(m);
                       return (
                         <button

@@ -44,11 +44,13 @@ describe("HR catalog standardization", () => {
     assert.equal(unique.size, STANDARD_JOB_TITLES.length);
   });
 
-  it("exposes all 12 non-owner default IAM roles for employee assignment", () => {
+  it("exposes all 16 non-owner default IAM roles for employee assignment", () => {
     const assignable = DEFAULT_IAM_ROLES.filter((r) => !r.isProtected);
-    assert.equal(assignable.length, 12);
+    assert.equal(assignable.length, 16);
     assert.equal(assignable.some((r) => r.key === "owner"), false);
     assert.equal(assignable.some((r) => r.key === "hr_manager"), true);
+    assert.equal(assignable.some((r) => r.key === "restaurant_manager"), true);
+    assert.equal(assignable.some((r) => r.key === "kitchen_staff"), true);
     assert.equal(assignable.some((r) => r.key === "employee"), true);
     assert.equal(assignable.some((r) => r.key === "viewer"), true);
   });

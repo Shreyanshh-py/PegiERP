@@ -15,9 +15,40 @@ export const CORE_MODULE_IDS = [
   "projects",
   "pos",
   "documents",
+  "restaurant_dashboard",
+  "restaurant_tables",
+  "restaurant_menu",
+  "restaurant_qr",
+  "restaurant_orders",
+  "restaurant_kitchen",
+  "restaurant_billing",
+  "restaurant_reports",
 ] as const;
 
+export const RESTAURANT_MODULE_IDS = [
+  "restaurant_dashboard",
+  "restaurant_tables",
+  "restaurant_menu",
+  "restaurant_qr",
+  "restaurant_orders",
+  "restaurant_kitchen",
+  "restaurant_billing",
+  "restaurant_reports",
+] as const;
+
+export type RestaurantModuleId = (typeof RESTAURANT_MODULE_IDS)[number];
+
 export type CoreModuleId = (typeof CORE_MODULE_IDS)[number];
+
+export const BUSINESS_CATEGORIES = [
+  "manufacturing",
+  "retail",
+  "restaurant",
+  "services",
+  "other",
+] as const;
+
+export type BusinessCategory = (typeof BUSINESS_CATEGORIES)[number];
 
 export const MODULE_METADATA: Record<
   CoreModuleId,
@@ -93,6 +124,46 @@ export const MODULE_METADATA: Record<
     description: "Versioned business files, policies, and SOP vault.",
     mvpCore: false,
   },
+  restaurant_dashboard: {
+    label: "Restaurant Dashboard",
+    description: "Live café & restaurant sales, orders, occupancy, and kitchen KPIs.",
+    mvpCore: false,
+  },
+  restaurant_tables: {
+    label: "Table Management",
+    description: "Sections, floor availability, and unique table QR codes.",
+    mvpCore: false,
+  },
+  restaurant_menu: {
+    label: "Menu Management",
+    description: "Categories, food photos, INR pricing, veg/non-veg, variants & add-ons.",
+    mvpCore: false,
+  },
+  restaurant_qr: {
+    label: "QR Ordering",
+    description: "Customer-facing mobile ordering settings, UPI & Pay at Counter options.",
+    mvpCore: false,
+  },
+  restaurant_orders: {
+    label: "Order Management",
+    description: "Incoming QR & counter orders, statuses, filters, and payment tracking.",
+    mvpCore: false,
+  },
+  restaurant_kitchen: {
+    label: "Kitchen Display",
+    description: "Live KDS order tickets, elapsed timers, and preparation stages.",
+    mvpCore: false,
+  },
+  restaurant_billing: {
+    label: "Restaurant Billing",
+    description: "GST billing, counter collections, refunds, and ledger integration.",
+    mvpCore: false,
+  },
+  restaurant_reports: {
+    label: "Restaurant Reports",
+    description: "Best-sellers, category sales, payment splits, and CSV exports.",
+    mvpCore: false,
+  },
 };
 
 export const WORKFLOW_TRIGGERS = [
@@ -103,6 +174,8 @@ export const WORKFLOW_TRIGGERS = [
   "purchases.goods_received",
   "employees.leave_requested",
   "customer.created",
+  "restaurant.order_created",
+  "restaurant.payment_received",
 ] as const;
 
 export const WORKFLOW_ACTIONS = [
@@ -187,7 +260,7 @@ export const ErpConfigSchema = z.object({
       .string()
       .regex(/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/)
       .optional(),
-    category: z.enum(["manufacturing", "retail", "services"]),
+    category: z.enum(BUSINESS_CATEGORIES),
     industry: z.string().trim().min(2).max(80),
     currency: z.enum(["INR", "USD", "EUR", "GBP", "AED"]).default("INR"),
     employeeCount: z.number().int().min(1).max(100000),
@@ -310,6 +383,18 @@ export function validateErpConfig(rawInput: unknown): ConfigValidationResult {
   // 5. Check workflow trigger module alignment
   for (const wf of config.workflows) {
     const [triggerPrefix] = wf.trigger.split(".");
+    if (triggerPrefix === "restaurant") {
+      const hasRestaurant =
+        enabledSet.has("restaurant_orders") ||
+        enabledSet.has("restaurant_billing") ||
+        enabledSet.has("restaurant_dashboard");
+      if (!hasRestaurant) {
+        errors.push(
+          `workflows: Trigger '${wf.trigger}' requires a restaurant module to be enabled.`
+        );
+      }
+      continue;
+    }
     const moduleKey =
       triggerPrefix === "customer" ? "customers" : triggerPrefix;
     if (!enabledSet.has(moduleKey)) {

@@ -10,6 +10,9 @@
     },
     "src/app/api/w/[slug]/sales/route.ts": {
       "maxDuration": 30
+    },
+    "src/app/api/w/[slug]/restaurant/menu/import/route.ts": {
+      "maxDuration": 30
     }
   },
   "headers": [

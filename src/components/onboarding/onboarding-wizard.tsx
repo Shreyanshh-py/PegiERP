@@ -2,9 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Upload, X } from "lucide-react";
+import { Building2, Check, Upload, UtensilsCrossed, X } from "lucide-react";
 import { parseCsvSample } from "@/lib/validation/csv-parser";
-import type { ErpConfig } from "@/lib/validation/erp-config";
+import {
+  MODULE_METADATA,
+  RESTAURANT_MODULE_IDS,
+  type BusinessCategory,
+  type ErpConfig,
+} from "@/lib/validation/erp-config";
+import { TABLE_SECTIONS } from "@/lib/restaurant/types";
 import type {
   ClarificationQuestion,
   GenerationResult,
@@ -27,7 +33,45 @@ interface ImportedCsvItem {
 interface OnboardingWizardProps {
   supabaseConfigured: boolean;
   isAuthenticated: boolean;
+  initialTrack?: "restaurant" | "general";
 }
+
+const RESTAURANT_CONCEPTS = [
+  "Specialty Café & Coffee Shop",
+  "Casual Dine-In Restaurant",
+  "Fine Dining Restaurant",
+  "Cloud Kitchen / QSR",
+  "Bakery, Desserts & Patisserie",
+  "Rooftop Bistro / Lounge",
+  "Food Court / Multi-Cuisine",
+] as const;
+
+const RESTAURANT_PRESETS = [
+  {
+    label: "Roast & Crumb Café",
+    businessName: "Roast & Crumb Café",
+    concept: "Specialty Café & Coffee Shop",
+    staffCount: 14,
+    outlets: 1,
+    sections: ["Indoor", "Outdoor", "Counter / Bar"],
+  },
+  {
+    label: "Spice Courtyard Dine-In",
+    businessName: "Spice Courtyard",
+    concept: "Casual Dine-In Restaurant",
+    staffCount: 24,
+    outlets: 2,
+    sections: ["Indoor", "Family Area", "Rooftop"],
+  },
+  {
+    label: "Artisan Bakehouse",
+    businessName: "Artisan Bakehouse",
+    concept: "Bakery, Desserts & Patisserie",
+    staffCount: 10,
+    outlets: 1,
+    sections: ["Indoor", "Counter / Bar"],
+  },
+] as const;
 
 const SAMPLE_TEMPLATES = [
   {
@@ -71,16 +115,32 @@ const SAMPLE_TEMPLATES = [
 export function OnboardingWizard({
   supabaseConfigured,
   isAuthenticated,
+  initialTrack,
 }: OnboardingWizardProps) {
   const router = useRouter();
   const [step, setStep] = useState<"details" | "clarify" | "preview">("details");
+  const [track, setTrack] = useState<"restaurant" | "general">(
+    initialTrack ?? "general"
+  );
+
+  // Dedicated Café / Restaurant State
+  const [cafeName, setCafeName] = useState("");
+  const [cafeConcept, setCafeConcept] = useState<string>(RESTAURANT_CONCEPTS[0]);
+  const [cafeStaff, setCafeStaff] = useState(14);
+  const [cafeOutlets, setCafeOutlets] = useState(1);
+  const [cafeSections, setCafeSections] = useState<string[]>([
+    "Indoor",
+    "Outdoor",
+    "Rooftop",
+  ]);
+  const [cafeIncludeInventory, setCafeIncludeInventory] = useState(false);
 
   // Form State
   const [businessName, setBusinessName] = useState("");
   const [industry, setIndustry] = useState("");
-  const [category, setCategory] = useState<
-    "manufacturing" | "retail" | "services"
-  >("retail");
+  const [category, setCategory] = useState<BusinessCategory>(
+    initialTrack === "restaurant" ? "restaurant" : "retail"
+  );
   const [currency, setCurrency] = useState<"INR" | "USD" | "EUR" | "GBP" | "AED">(
     "INR"
   );
@@ -462,8 +522,176 @@ export function OnboardingWizard({
     );
   }
 
+  async function handleRestaurantSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    if (cafeName.trim().length < 2) {
+      setError("Please enter your café or restaurant name.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const sectionsText =
+        cafeSections.length > 0 ? cafeSections.join(", ") : "Indoor, Counter / Bar";
+      const res = await fetch("/api/erp/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessName: cafeName.trim(),
+          industry: cafeConcept,
+          category: "restaurant",
+          description: `${cafeConcept} with ${cafeStaff} staff across ${cafeOutlets} outlet(s). Seating sections: ${sectionsText}. Needs digital menu with veg/non-veg & add-ons, table QR ordering, Kitchen Display System (KDS), Pay at Counter tokens, UPI online payments (sandbox ready), GST billing, and live restaurant sales reports.${cafeIncludeInventory ? " Also include raw ingredient inventory and supplier purchase orders." : ""}`,
+          employeeCount: Number(cafeStaff) || 1,
+          branchCount: Number(cafeOutlets) || 1,
+          departments: [
+            "Kitchen & Culinary",
+            "Front of House",
+            "Billing & Counter",
+            ...(cafeSections.includes("Counter / Bar") ? ["Bar & Beverage"] : []),
+          ],
+          currency,
+          requestedFeatures: `Enable all 8 restaurant modules (dashboard, tables & QR, menu, QR ordering, orders, KDS, billing, reports)${cafeIncludeInventory ? ", inventory, and purchases" : ""}.`,
+          logoUrl:
+            logoPreviewUrl && logoPreviewUrl.startsWith("http")
+              ? logoPreviewUrl
+              : null,
+          primaryColor,
+          secondaryColor,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Unable to prepare your restaurant workspace.");
+        return;
+      }
+      if (logoPreviewUrl && data.config?.branding) {
+        data.config.branding.logoUrl = logoPreviewUrl;
+      }
+      setGeneration(data as GenerationResult);
+      setStep("preview");
+    } catch {
+      setError("Network error while preparing your Café / Restaurant suite.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleSelectTrack(next: "restaurant" | "general") {
+    setTrack(next);
+    setError(null);
+    if (next === "restaurant") {
+      setCategory("restaurant");
+    } else if (category === "restaurant") {
+      setCategory("retail");
+    }
+  }
+
   return (
-    <form onSubmit={handleAnalyzeSubmit} className="space-y-6">
+    <div className="space-y-6">
+      {/* Prominent 2-Track Workspace Selection Menu */}
+      <div
+        role="radiogroup"
+        aria-label="Choose workspace suite"
+        className="grid gap-4 sm:grid-cols-2"
+      >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={track === "restaurant"}
+          onClick={() => handleSelectTrack("restaurant")}
+          className={cn(
+            "flex items-start gap-4 rounded-2xl border p-5 text-left transition-all",
+            track === "restaurant"
+              ? "border-foreground bg-foreground text-background shadow-sm"
+              : "border-border bg-card text-foreground hover:border-foreground/40"
+          )}
+        >
+          <span
+            className={cn(
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border",
+              track === "restaurant"
+                ? "border-background/20 bg-background/10 text-background"
+                : "border-border bg-muted text-foreground"
+            )}
+          >
+            <UtensilsCrossed className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold">Café / Restaurant Suite</p>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide",
+                  track === "restaurant"
+                    ? "bg-background text-foreground"
+                    : "bg-muted text-muted-foreground"
+                )}
+              >
+                {track === "restaurant" ? "Selected" : "Hospitality"}
+              </span>
+            </div>
+            <p
+              className={cn(
+                "text-xs leading-relaxed",
+                track === "restaurant" ? "text-background/80" : "text-muted-foreground"
+              )}
+            >
+              Dedicated menu for tables &amp; QR ordering, veg/non-veg digital menu,
+              Kitchen Display (KDS), Pay at Counter tokens, UPI Sandbox &amp; GST bills.
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          role="radio"
+          aria-checked={track === "general"}
+          onClick={() => handleSelectTrack("general")}
+          className={cn(
+            "flex items-start gap-4 rounded-2xl border p-5 text-left transition-all",
+            track === "general"
+              ? "border-foreground bg-foreground text-background shadow-sm"
+              : "border-border bg-card text-foreground hover:border-foreground/40"
+          )}
+        >
+          <span
+            className={cn(
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border",
+              track === "general"
+                ? "border-background/20 bg-background/10 text-background"
+                : "border-border bg-muted text-foreground"
+            )}
+          >
+            <Building2 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold">Business &amp; Enterprise ERP</p>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide",
+                  track === "general"
+                    ? "bg-background text-foreground"
+                    : "bg-muted text-muted-foreground"
+                )}
+              >
+                {track === "general" ? "Selected" : "General"}
+              </span>
+            </div>
+            <p
+              className={cn(
+                "text-xs leading-relaxed",
+                track === "general" ? "text-background/80" : "text-muted-foreground"
+              )}
+            >
+              Tailored ERP for Retail / Showrooms, Manufacturing, Wholesale, Services,
+              or Other businesses with inventory, GST invoicing &amp; accounting.
+            </p>
+          </div>
+        </button>
+      </div>
+
       {!supabaseConfigured || !isAuthenticated ? (
         <div className="rounded-xl border border-border bg-muted/60 px-4 py-3 text-xs text-muted-foreground">
           {!supabaseConfigured
@@ -471,6 +699,245 @@ export function OnboardingWizard({
             : "You are browsing onboarding as a guest. Sign in before launching if you want to save the workspace to your account."}
         </div>
       ) : null}
+
+      {track === "restaurant" ? (
+        <form onSubmit={handleRestaurantSubmit} className="space-y-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-xs font-medium text-muted-foreground">
+              Quick-fill preset:
+            </span>
+            {RESTAURANT_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setCafeName(preset.businessName);
+                  setCafeConcept(preset.concept);
+                  setCafeStaff(preset.staffCount);
+                  setCafeOutlets(preset.outlets);
+                  setCafeSections([...preset.sections]);
+                  setError(null);
+                }}
+                className="cursor-pointer rounded-full border border-border bg-card px-3.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          {error ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-700 dark:text-red-300"
+            >
+              {error}
+            </div>
+          ) : null}
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="min-w-0 space-y-6 rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-7">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">
+                  1. Café / Restaurant details
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Your brand name, logo, and seating sections power your QR ordering menu and bills.
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="cafe-name">Café / Restaurant name</Label>
+                  <Input
+                    id="cafe-name"
+                    required
+                    placeholder="Roast & Crumb Café"
+                    value={cafeName}
+                    onChange={(e) => setCafeName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cafe-concept">Concept / Format</Label>
+                  <select
+                    id="cafe-concept"
+                    value={cafeConcept}
+                    onChange={(e) => setCafeConcept(e.target.value)}
+                    className="flex h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {RESTAURANT_CONCEPTS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label htmlFor="cafe-staff">Staff count</Label>
+                  <Input
+                    id="cafe-staff"
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={cafeStaff}
+                    onChange={(e) => setCafeStaff(Number(e.target.value))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cafe-outlets">Outlets</Label>
+                  <Input
+                    id="cafe-outlets"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={cafeOutlets}
+                    onChange={(e) => setCafeOutlets(Number(e.target.value))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cafe-currency">Currency</Label>
+                  <select
+                    id="cafe-currency"
+                    value={currency}
+                    onChange={(e) =>
+                      setCurrency(e.target.value as "INR" | "USD" | "EUR" | "GBP" | "AED")
+                    }
+                    className="flex h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="INR">INR (₹)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="GBP">GBP (£)</option>
+                    <option value="AED">AED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Seating sections</Label>
+                <div className="flex flex-wrap gap-2">
+                  {TABLE_SECTIONS.map((sec) => {
+                    const active = cafeSections.includes(sec);
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() =>
+                          setCafeSections((prev) =>
+                            active ? prev.filter((s) => s !== sec) : [...prev, sec]
+                          )
+                        }
+                        className={cn(
+                          "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
+                          active
+                            ? "border-foreground bg-foreground text-background"
+                            : "border-border bg-card text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {sec}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-border pt-4">
+                <Label>Brand logo &amp; colors</Label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium hover:bg-muted">
+                    <Upload className="h-3.5 w-3.5" />
+                    Upload Logo
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      onChange={handleLogoChange}
+                      className="hidden"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    Primary
+                    <input
+                      type="color"
+                      value={primaryColor}
+                      onChange={(e) => setPrimaryColor(e.target.value)}
+                      className="h-8 w-10 cursor-pointer rounded border border-border bg-transparent"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    Accent
+                    <input
+                      type="color"
+                      value={secondaryColor}
+                      onChange={(e) => setSecondaryColor(e.target.value)}
+                      className="h-8 w-10 cursor-pointer rounded border border-border bg-transparent"
+                    />
+                  </label>
+                  {logoStatus ? (
+                    <span className="text-[11px] text-muted-foreground">{logoStatus}</span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-5">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">
+                  2. Included restaurant menu
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Your workspace gets its own dedicated Café &amp; Restaurant sidebar menu.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                {RESTAURANT_MODULE_IDS.map((modId) => (
+                  <div
+                    key={modId}
+                    className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-3 py-2.5"
+                  >
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-foreground">
+                        {MODULE_METADATA[modId].label}
+                      </p>
+                      <p className="text-[11px] leading-snug text-muted-foreground">
+                        {MODULE_METADATA[modId].description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-dashed border-border px-3 py-2.5 text-xs">
+                <input
+                  type="checkbox"
+                  checked={cafeIncludeInventory}
+                  onChange={(e) => setCafeIncludeInventory(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong className="text-foreground">Add Kitchen Inventory &amp; Suppliers</strong>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Optional back-office modules for raw ingredients &amp; vendor POs.
+                  </span>
+                </span>
+              </label>
+
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-900 dark:text-amber-200">
+                <strong>Payments Ready:</strong> Pay at Counter works immediately +{" "}
+                <strong>UPI Online Sandbox</strong> lets you test payments before connecting Razorpay.
+              </div>
+
+              <Button type="submit" disabled={loading} className="w-full rounded-full">
+                {loading ? "Preparing Restaurant Suite..." : "Preview Café / Restaurant ERP →"}
+              </Button>
+            </div>
+          </div>
+        </form>
+      ) : (
+    <form onSubmit={handleAnalyzeSubmit} className="space-y-6">
 
       {/* Quick-fill sample buttons */}
       <div className="flex flex-wrap items-center gap-2">
@@ -536,20 +1003,25 @@ export function OnboardingWizard({
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2">
-              <Label htmlFor="biz-category">Category</Label>
+              <Label htmlFor="biz-category">Business Type</Label>
               <select
                 id="biz-category"
                 value={category}
-                onChange={(e) =>
-                  setCategory(
-                    e.target.value as "manufacturing" | "retail" | "services"
-                  )
-                }
+                onChange={(e) => {
+                  const next = e.target.value as BusinessCategory;
+                  if (next === "restaurant") {
+                    handleSelectTrack("restaurant");
+                    return;
+                  }
+                  setCategory(next);
+                }}
                 className="flex h-10 w-full rounded-lg border border-border bg-card px-3 text-base sm:text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
+                <option value="retail">Retail / Showroom</option>
+                <option value="restaurant">Café / Restaurant</option>
                 <option value="manufacturing">Manufacturing</option>
-                <option value="retail">Retail</option>
                 <option value="services">Services</option>
+                <option value="other">Other</option>
               </select>
             </div>
 
@@ -801,5 +1273,7 @@ export function OnboardingWizard({
         </div>
       </div>
     </form>
+      )}
+    </div>
   );
 }

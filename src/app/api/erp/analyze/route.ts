@@ -4,10 +4,12 @@ import { analyzeBusinessRequirements } from "@/lib/ai/erp-generator";
 import { enforceDistributedRateLimit } from "@/lib/erp/api-helpers";
 import { logEvent } from "@/lib/observability/logger";
 
+import { BUSINESS_CATEGORIES } from "@/lib/validation/erp-config";
+
 const AnalyzePayloadSchema = z.object({
   businessName: z.string().trim().min(2).max(100),
   industry: z.string().trim().min(2).max(80),
-  category: z.enum(["manufacturing", "retail", "services"]),
+  category: z.enum(BUSINESS_CATEGORIES),
   description: z.string().trim().min(5).max(3000),
   employeeCount: z.coerce.number().int().min(1).max(100000),
   branchCount: z.coerce.number().int().min(1).max(1000).default(1),

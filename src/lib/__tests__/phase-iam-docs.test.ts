@@ -19,10 +19,10 @@ import {
   buildJsFetchExample,
 } from "../docs/api-reference-data.ts";
 
-test("IAM Permission Registry: defines 13 valid default roles with protected Owner", () => {
-  assert.equal(DEFAULT_IAM_ROLES.length, 13);
+test("IAM Permission Registry: defines 17 valid default roles with protected Owner", () => {
+  assert.equal(DEFAULT_IAM_ROLES.length, 17);
   const keys = new Set(DEFAULT_IAM_ROLES.map((r) => r.key));
-  assert.equal(keys.size, 13);
+  assert.equal(keys.size, 17);
 
   const owner = DEFAULT_IAM_ROLES.find((r) => r.key === "owner");
   assert.equal(owner?.isProtected, true);

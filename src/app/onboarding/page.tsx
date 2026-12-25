@@ -8,18 +8,39 @@ import { getCurrentAuthUser } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { canUserCreateErpWorkspace } from "@/lib/iam/workspace-creation";
 
-async function OnboardingContent() {
+async function OnboardingContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ track?: string }>;
+}) {
   await connection();
-  const { configured, user } = await getCurrentAuthUser();
+  const [{ configured, user }, resolvedParams] = await Promise.all([
+    getCurrentAuthUser(),
+    searchParams,
+  ]);
 
   let canCreateErp = true;
+  let metaTrack: "restaurant" | "general" | null = null;
   if (configured && user) {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
-      const eligibility = await canUserCreateErpWorkspace(supabase, user.id);
+      const [eligibility, authData] = await Promise.all([
+        canUserCreateErpWorkspace(supabase, user.id),
+        supabase.auth.getUser(),
+      ]);
       canCreateErp = eligibility.allowed;
+      const rawTrack = authData.data.user?.user_metadata?.business_track;
+      if (rawTrack === "restaurant" || rawTrack === "general") {
+        metaTrack = rawTrack;
+      }
     }
   }
+
+  const queryTrack =
+    resolvedParams.track === "restaurant" || resolvedParams.track === "general"
+      ? resolvedParams.track
+      : null;
+  const initialTrack = queryTrack ?? metaTrack ?? undefined;
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -44,17 +65,17 @@ async function OnboardingContent() {
           <>
             <div className="mb-8 max-w-2xl">
               <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
-                Generate your custom ERP workspace
+                Choose your workspace &amp; start your free trial
               </h1>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Describe your business operations, upload your logo and optional CSV
-                records, and preview your validated ERP before launching your
-                14-day free trial.
+                Pick the dedicated Café / Restaurant Suite or a custom Business ERP
+                tailored for retail, manufacturing, wholesale, or services.
               </p>
             </div>
             <OnboardingWizard
               supabaseConfigured={configured}
               isAuthenticated={Boolean(user)}
+              initialTrack={initialTrack}
             />
           </>
         )}
@@ -63,7 +84,11 @@ async function OnboardingContent() {
   );
 }
 
-export default function OnboardingPage() {
+export default function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ track?: string }>;
+}) {
   return (
     <Suspense
       fallback={
@@ -75,7 +100,7 @@ export default function OnboardingPage() {
         </div>
       }
     >
-      <OnboardingContent />
+      <OnboardingContent searchParams={searchParams} />
     </Suspense>
   );
 }

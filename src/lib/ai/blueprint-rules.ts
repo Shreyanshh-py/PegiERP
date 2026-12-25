@@ -1,10 +1,14 @@
 import { slugifyBusinessName } from "../tenant/slug.ts";
-import type { CoreModuleId, ErpConfig } from "../validation/erp-config.ts";
+import {
+  type BusinessCategory,
+  type CoreModuleId,
+  type ErpConfig,
+} from "../validation/erp-config.ts";
 
 export interface OnboardingBusinessInput {
   businessName: string;
   industry: string;
-  category: "manufacturing" | "retail" | "services";
+  category: BusinessCategory;
   description: string;
   employeeCount: number;
   branchCount: number;
@@ -27,7 +31,7 @@ export interface ClarificationQuestion {
 export interface AnalysisResult {
   needsClarification: boolean;
   questions: ClarificationQuestion[];
-  inferredCategory: "manufacturing" | "retail" | "services";
+  inferredCategory: BusinessCategory;
   recommendedModules: CoreModuleId[];
 }
 
@@ -37,8 +41,23 @@ export function analyzeBusinessRequirements(
   const combined =
     `${input.industry} ${input.description} ${input.requestedFeatures ?? ""}`.toLowerCase();
 
-  let inferredCategory: "manufacturing" | "retail" | "services" = input.category;
+  let inferredCategory: BusinessCategory = input.category;
   if (
+    input.category === "restaurant" ||
+    combined.includes("restaurant") ||
+    combined.includes("cafe") ||
+    combined.includes("café") ||
+    combined.includes("bistro") ||
+    combined.includes("bakery") ||
+    combined.includes("dine-in") ||
+    combined.includes("kitchen") ||
+    combined.includes("coffee shop") ||
+    combined.includes("dhaba") ||
+    combined.includes("food court") ||
+    combined.includes("pizzeria")
+  ) {
+    inferredCategory = "restaurant";
+  } else if (
     combined.includes("manufactur") ||
     combined.includes("factory") ||
     combined.includes("garment") ||
@@ -72,23 +91,52 @@ export function analyzeBusinessRequirements(
     inferredCategory = "retail";
   }
 
-  const recommended = new Set<CoreModuleId>([
-    "dashboard",
-    "accounting",
-    "employees",
-    "customers",
-    "sales",
-    "reports",
-  ]);
+  const recommended = new Set<CoreModuleId>(
+    inferredCategory === "restaurant"
+      ? [
+          "dashboard",
+          "restaurant_dashboard",
+          "restaurant_tables",
+          "restaurant_menu",
+          "restaurant_qr",
+          "restaurant_orders",
+          "restaurant_kitchen",
+          "restaurant_billing",
+          "restaurant_reports",
+          "accounting",
+          "employees",
+          "sales",
+          "reports",
+        ]
+      : [
+          "dashboard",
+          "accounting",
+          "employees",
+          "customers",
+          "sales",
+          "reports",
+        ]
+  );
 
-  if (inferredCategory === "manufacturing") {
+  if (inferredCategory === "restaurant") {
+    if (
+      combined.includes("inventory") ||
+      combined.includes("stock") ||
+      combined.includes("ingredient") ||
+      combined.includes("supplier") ||
+      combined.includes("purchase")
+    ) {
+      recommended.add("inventory");
+      recommended.add("purchases");
+    }
+  } else if (inferredCategory === "manufacturing") {
     recommended.add("inventory");
     recommended.add("purchases");
     recommended.add("production");
   } else if (inferredCategory === "retail") {
     recommended.add("inventory");
     recommended.add("purchases");
-  } else {
+  } else if (inferredCategory === "services") {
     recommended.add("bookings");
     if (
       combined.includes("part") ||
@@ -97,12 +145,15 @@ export function analyzeBusinessRequirements(
     ) {
       recommended.add("inventory");
     }
+  } else {
+    recommended.add("inventory");
   }
 
   if (
-    input.branchCount > 1 ||
-    combined.includes("warehouse") ||
-    combined.includes("godown")
+    inferredCategory !== "restaurant" &&
+    (input.branchCount > 1 ||
+      combined.includes("warehouse") ||
+      combined.includes("godown"))
   ) {
     recommended.add("warehouses");
     recommended.add("inventory");
@@ -302,7 +353,24 @@ export function buildDeterministicConfig(
     });
   }
 
-  if (modules.includes("sales")) {
+  if (category === "restaurant") {
+    workflows.push(
+      {
+        id: "restaurant_new_order_alert",
+        name: "Notify kitchen on new QR order",
+        trigger: "restaurant.order_created",
+        action: "notify_manager",
+        enabled: true,
+      },
+      {
+        id: "restaurant_payment_log",
+        name: "Notify cashier on verified payment",
+        trigger: "restaurant.payment_received",
+        action: "notify_owner",
+        enabled: true,
+      }
+    );
+  } else if (modules.includes("sales")) {
     workflows.push({
       id: "invoice_stock_sync",
       name: "Sync stock on invoice approval",
@@ -314,52 +382,145 @@ export function buildDeterministicConfig(
     });
   }
 
-  const roles: ErpConfig["roles"] = [
-    {
-      key: "owner",
-      label: "Owner",
-      description:
-        "Full administrative access across modules, billing, and team roles.",
-      permissions: ["all:*"],
-    },
-    {
-      key: "manager",
-      label: "Operations Manager",
-      description: "Manage daily operations, approvals, and reports.",
-      permissions: modules.flatMap((m) => [
-        `${m}:read`,
-        `${m}:write`,
-        `${m}:approve`,
-      ]),
-    },
-    {
-      key: "staff",
-      label: "Team Member",
-      description: "Standard operational entry for assigned modules.",
-      permissions: modules
-        .filter((m) => m !== "employees" && m !== "reports")
-        .flatMap((m) => [`${m}:read`, `${m}:write`]),
-    },
-  ];
+  const roles: ErpConfig["roles"] =
+    category === "restaurant"
+      ? [
+          {
+            key: "owner",
+            label: "Owner",
+            description:
+              "Full administrative access across restaurant modules, billing, QR settings, and staff roles.",
+            permissions: ["all:*"],
+          },
+          {
+            key: "restaurant_manager",
+            label: "Restaurant Manager",
+            description:
+              "Manage tables, QR codes, menu items, orders, kitchen display, billing, and reports.",
+            permissions: [
+              ...modules.flatMap((m) => [`${m}:read`, `${m}:write`]),
+              "restaurant_billing:approve",
+              "restaurant_reports:export",
+            ],
+          },
+          {
+            key: "cashier",
+            label: "Cashier",
+            description:
+              "Manage orders, generate GST bills, and collect counter payments.",
+            permissions: [
+              "dashboard:read",
+              "restaurant_dashboard:read",
+              "restaurant_tables:read",
+              "restaurant_menu:read",
+              "restaurant_orders:read",
+              "restaurant_orders:write",
+              "restaurant_billing:read",
+              "restaurant_billing:write",
+              "restaurant_billing:approve",
+            ],
+          },
+          {
+            key: "waiter",
+            label: "Waiter",
+            description: "View tables, browse menu, place and update customer orders.",
+            permissions: [
+              "dashboard:read",
+              "restaurant_tables:read",
+              "restaurant_menu:read",
+              "restaurant_orders:read",
+              "restaurant_orders:write",
+            ],
+          },
+          {
+            key: "kitchen_staff",
+            label: "Kitchen Staff",
+            description: "View kitchen tickets and update preparation status.",
+            permissions: [
+              "dashboard:read",
+              "restaurant_kitchen:read",
+              "restaurant_kitchen:write",
+            ],
+          },
+        ]
+      : [
+          {
+            key: "owner",
+            label: "Owner",
+            description:
+              "Full administrative access across modules, billing, and team roles.",
+            permissions: ["all:*"],
+          },
+          {
+            key: "manager",
+            label: "Operations Manager",
+            description: "Manage daily operations, approvals, and reports.",
+            permissions: modules.flatMap((m) => [
+              `${m}:read`,
+              `${m}:write`,
+              `${m}:approve`,
+            ]),
+          },
+          {
+            key: "staff",
+            label: "Team Member",
+            description: "Standard operational entry for assigned modules.",
+            permissions: modules
+              .filter((m) => m !== "employees" && m !== "reports")
+              .flatMap((m) => [`${m}:read`, `${m}:write`]),
+          },
+        ];
 
-  const dashboardWidgets: ErpConfig["dashboardWidgets"] = [
-    {
-      id: "revenue_kpi",
-      title: "Monthly Revenue",
-      module: "sales",
-      metricType: "kpi",
-      span: 1,
-    },
-    {
-      id: "customer_kpi",
-      title: "Active Customers",
-      module: "customers",
-      metricType: "kpi",
-      span: 1,
-    },
-  ];
+  const dashboardWidgets: ErpConfig["dashboardWidgets"] =
+    category === "restaurant"
+      ? [
+          {
+            id: "restaurant_today_sales",
+            title: "Today's Restaurant Sales",
+            module: "restaurant_dashboard",
+            metricType: "kpi",
+            span: 1,
+          },
+          {
+            id: "restaurant_live_orders",
+            title: "Active Kitchen & Table Orders",
+            module: "restaurant_orders",
+            metricType: "kpi",
+            span: 1,
+          },
+          {
+            id: "restaurant_table_occupancy",
+            title: "Table Occupancy",
+            module: "restaurant_tables",
+            metricType: "alerts",
+            span: 2,
+          },
+          {
+            id: "restaurant_category_chart",
+            title: "Sales by Category",
+            module: "restaurant_reports",
+            metricType: "chart",
+            span: 2,
+          },
+        ]
+      : [
+          {
+            id: "revenue_kpi",
+            title: "Monthly Revenue",
+            module: "sales",
+            metricType: "kpi",
+            span: 1,
+          },
+          {
+            id: "customer_kpi",
+            title: "Active Customers",
+            module: "customers",
+            metricType: "kpi",
+            span: 1,
+          },
+        ];
 
-  if (modules.includes("inventory")) {
+  if (category !== "restaurant" && modules.includes("inventory")) {
     dashboardWidgets.push({
       id: "low_stock_alerts",
       title: "Low Stock Watchlist",
@@ -369,7 +530,7 @@ export function buildDeterministicConfig(
     });
   }
 
-  if (modules.includes("reports")) {
+  if (category !== "restaurant" && modules.includes("reports")) {
     dashboardWidgets.push({
       id: "operations_trend",
       title: "Sales vs Purchases Trend",
@@ -378,6 +539,11 @@ export function buildDeterministicConfig(
       span: 2,
     });
   }
+
+  const defaultDepts =
+    category === "restaurant"
+      ? ["Kitchen & Culinary", "Front of House", "Billing & Counter", "Operations"]
+      : ["Operations", "Sales", "Finance"];
 
   return {
     schemaVersion: "1.0",
@@ -390,9 +556,7 @@ export function buildDeterministicConfig(
       employeeCount: input.employeeCount,
       branchCount: input.branchCount,
       departments:
-        input.departments.length > 0
-          ? input.departments
-          : ["Operations", "Sales", "Finance"],
+        input.departments.length > 0 ? input.departments : defaultDepts,
     },
     branding: {
       logoUrl: input.logoUrl ?? null,
